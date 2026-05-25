@@ -1,0 +1,64 @@
+name: PDF to Markdown
+
+on:
+  push:
+    paths:
+      - "pdfs/**/*.pdf"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  convert-pdfs:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Marker
+        run: |
+          pip install marker-pdf
+
+      - name: Create output directory
+        run: |
+          mkdir -p ai-docs
+
+      - name: Convert PDFs to Markdown
+        run: |
+          find pdfs -name "*.pdf" | while read pdf; do
+            filename=$(basename "$pdf" .pdf)
+
+            echo "Converting $pdf"
+
+            marker_single "$pdf" \
+              --output_dir ai-docs/"$filename"
+          done
+
+      - name: Flatten markdown files
+        run: |
+          find ai-docs -name "*.md" | while read md; do
+            base=$(basename "$(dirname "$md")")
+            cp "$md" "ai-docs/${base}.md"
+          done
+
+      - name: Remove temporary folders
+        run: |
+          find ai-docs -mindepth 1 -type d -exec rm -rf {} +
+
+      - name: Commit generated markdown
+        run: |
+          git config --global user.name "github-actions"
+          git config --global user.email "github-actions@github.com"
+
+          git add ai-docs
+
+          git diff --cached --quiet || git commit -m "Auto-generate markdown from PDFs"
+
+          git push
